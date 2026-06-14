@@ -1,0 +1,759 @@
+<!--
+  Copyright (c) 2026 Alan Miller
+  Released under the MIT License
+-->
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Relationshapez: Cornering Rook</title>
+  <style>
+    :root {
+      --gw-blue: #033C5A;
+      --gw-buff: #D6BF91;
+      --page: #fbf8f0;
+      --card: #ffffff;
+      --muted: #d9d1bd;
+      --muted-text: #6d6a61;
+      --move: #efe3c1;
+      --safe: #033C5A;
+      --invalid: #b3261e;
+      --line: rgba(3, 60, 90, 0.35);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--page);
+      color: var(--gw-blue);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    main {
+      width: min(100%, 760px);
+      margin: 0 auto;
+      padding: 10px;
+    }
+
+    button,
+    input {
+      font: inherit;
+    }
+
+    button {
+      border: 2px solid var(--gw-blue);
+      border-radius: 10px;
+      background: var(--gw-blue);
+      color: white;
+      padding: 9px 12px;
+      min-height: 42px;
+      cursor: pointer;
+    }
+
+    button.secondary {
+      background: white;
+      color: var(--gw-blue);
+    }
+
+    button:disabled,
+    input:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .tabs button {
+      background: white;
+      color: var(--gw-blue);
+    }
+
+    .tabs button.active {
+      background: var(--gw-blue);
+      color: white;
+    }
+
+    .panel {
+      display: none;
+      background: var(--card);
+      border: 2px solid var(--gw-blue);
+      border-radius: 16px;
+      padding: 10px;
+      box-shadow: 0 3px 12px rgba(3, 60, 90, 0.12);
+    }
+
+    .panel.active {
+      display: block;
+    }
+
+    .game-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 46px;
+      margin-bottom: 8px;
+    }
+
+    .game-buttons {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    #playerText {
+      font-weight: 800;
+      text-align: right;
+      min-width: 90px;
+    }
+
+    #statusText {
+      min-height: 28px;
+      margin: 4px 0 8px;
+      font-weight: 800;
+      text-align: center;
+      color: var(--invalid);
+    }
+
+    #statusText.win {
+      color: var(--gw-blue);
+    }
+
+    .board-wrap {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      overflow: auto;
+      padding-bottom: 4px;
+    }
+
+    #board {
+      --n: 8;
+      width: min(94vw, 610px);
+      display: grid;
+      grid-template-columns: repeat(var(--n), 1fr);
+      border: 3px solid var(--gw-blue);
+      background: var(--gw-blue);
+      user-select: none;
+      touch-action: manipulation;
+    }
+
+    #board.stopped {
+      opacity: 0.65;
+    }
+
+    .square {
+      position: relative;
+      display: grid;
+      place-items: center;
+      aspect-ratio: 1 / 1;
+      min-height: 0;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 0;
+      background: #fffdfa;
+      color: var(--gw-blue);
+      overflow: hidden;
+      font-weight: 750;
+      cursor: pointer;
+    }
+
+    .square:disabled {
+      opacity: 1;
+      cursor: default;
+    }
+
+    .square:nth-child(2n) {
+      background: #f5ecd8;
+    }
+
+    .square.muted {
+      background: var(--muted);
+      color: var(--muted-text);
+      opacity: 0.48;
+    }
+
+    .square.possible {
+      background: var(--move);
+      box-shadow: inset 0 0 0 3px var(--gw-blue);
+    }
+
+    .square.invalid {
+      background: #ffe7e3;
+      box-shadow: inset 0 0 0 4px var(--invalid);
+    }
+
+    .rook {
+      position: relative;
+      z-index: 4;
+      font-size: clamp(20px, calc(62vw / var(--n)), 42px);
+      line-height: 1;
+    }
+
+    .count {
+      position: absolute;
+      left: 3px;
+      top: 2px;
+      z-index: 2;
+      max-width: calc(100% - 6px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: clamp(8px, calc(24vw / var(--n)), 15px);
+      line-height: 1;
+      opacity: 0.9;
+    }
+
+    .safe-dot {
+      position: absolute;
+      right: 8%;
+      bottom: 8%;
+      width: 18%;
+      aspect-ratio: 1 / 1;
+      z-index: 3;
+      background: var(--safe);
+      transform: rotate(45deg);
+      border: 1px solid white;
+    }
+
+    #pathText {
+      min-height: 26px;
+      margin-top: 8px;
+      text-align: center;
+      font-weight: 700;
+    }
+
+    .settings-grid {
+      display: grid;
+      gap: 12px;
+    }
+
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 42px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(3, 60, 90, 0.14);
+    }
+
+    .setting-row label {
+      font-weight: 700;
+    }
+
+    input[type="number"] {
+      width: 92px;
+      border: 2px solid var(--gw-blue);
+      border-radius: 10px;
+      padding: 8px;
+      color: var(--gw-blue);
+      background: white;
+      text-align: center;
+      font-weight: 750;
+    }
+
+    input[type="checkbox"] {
+      width: 24px;
+      height: 24px;
+      accent-color: var(--gw-blue);
+      flex: 0 0 auto;
+    }
+
+    #startStopBtn {
+      width: 100%;
+      margin-top: 4px;
+      font-weight: 800;
+    }
+
+    @media (max-width: 430px) {
+      main {
+        padding: 8px;
+      }
+
+      .panel {
+        padding: 8px;
+        border-radius: 14px;
+      }
+
+      button {
+        padding: 8px 10px;
+      }
+
+      .game-top {
+        gap: 6px;
+      }
+
+      .game-buttons {
+        gap: 6px;
+      }
+
+      #playerText {
+        min-width: 78px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="tabs" role="tablist" aria-label="Cornering Rook tabs">
+      <button id="gameTabBtn" class="active" type="button" role="tab" aria-selected="true">Game</button>
+      <button id="settingsTabBtn" type="button" role="tab" aria-selected="false">Settings</button>
+    </div>
+
+    <section id="gamePanel" class="panel active" role="tabpanel" aria-labelledby="gameTabBtn">
+      <div class="game-top">
+        <div class="game-buttons">
+          <button id="undoBtn" class="secondary" type="button">Undo</button>
+          <button id="resetBtn" class="secondary" type="button">Reset</button>
+        </div>
+        <div id="playerText" aria-live="polite"></div>
+      </div>
+      <div id="statusText" aria-live="polite"></div>
+      <div class="board-wrap">
+        <div id="board" aria-label="Cornering Rook board"></div>
+      </div>
+      <div id="pathText" aria-live="polite"></div>
+    </section>
+
+    <section id="settingsPanel" class="panel" role="tabpanel" aria-labelledby="settingsTabBtn">
+      <div class="settings-grid">
+        <div class="setting-row">
+          <label for="sizeInput">N</label>
+          <input id="sizeInput" type="number" min="2" max="15" step="1" value="8" inputmode="numeric">
+        </div>
+        <div class="setting-row">
+          <label for="randomSizeInput">Random size</label>
+          <input id="randomSizeInput" type="checkbox">
+        </div>
+        <div class="setting-row">
+          <label for="randomStartInput">Random start</label>
+          <input id="randomStartInput" type="checkbox" checked>
+        </div>
+        <div class="setting-row">
+          <label for="slowRookInput">Slow rook</label>
+          <input id="slowRookInput" type="checkbox">
+        </div>
+        <div class="setting-row">
+          <label for="countPathsInput">Count paths</label>
+          <input id="countPathsInput" type="checkbox" disabled>
+        </div>
+        <div class="setting-row">
+          <label for="showMovesInput">Show moves</label>
+          <input id="showMovesInput" type="checkbox" checked>
+        </div>
+        <div class="setting-row">
+          <label for="showSafeInput">Show safe spots</label>
+          <input id="showSafeInput" type="checkbox">
+        </div>
+        <button id="startStopBtn" type="button">Start</button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const MIN_N = 2;
+    const MAX_N = 15;
+    const RANDOM_MIN_N = 4;
+    const RANDOM_MAX_N = 10;
+
+    const els = {
+      gameTabBtn: document.getElementById('gameTabBtn'),
+      settingsTabBtn: document.getElementById('settingsTabBtn'),
+      gamePanel: document.getElementById('gamePanel'),
+      settingsPanel: document.getElementById('settingsPanel'),
+      undoBtn: document.getElementById('undoBtn'),
+      resetBtn: document.getElementById('resetBtn'),
+      playerText: document.getElementById('playerText'),
+      statusText: document.getElementById('statusText'),
+      board: document.getElementById('board'),
+      pathText: document.getElementById('pathText'),
+      sizeInput: document.getElementById('sizeInput'),
+      randomSizeInput: document.getElementById('randomSizeInput'),
+      randomStartInput: document.getElementById('randomStartInput'),
+      slowRookInput: document.getElementById('slowRookInput'),
+      countPathsInput: document.getElementById('countPathsInput'),
+      showMovesInput: document.getElementById('showMovesInput'),
+      showSafeInput: document.getElementById('showSafeInput'),
+      startStopBtn: document.getElementById('startStopBtn')
+    };
+
+    let settings = readSettings();
+    let game = {
+      running: false,
+      n: settings.n,
+      rook: null,
+      placing: false,
+      winner: false,
+      currentPlayer: 1,
+      history: [],
+      startState: null,
+      invalidCell: null,
+      invalidTimer: null
+    };
+
+    function clampN(value) {
+      const n = Number.parseInt(value, 10);
+      if (!Number.isFinite(n)) return 8;
+      return Math.max(MIN_N, Math.min(MAX_N, n));
+    }
+
+    function randomInt(min, max) {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    function setRandomSize() {
+      els.sizeInput.value = randomInt(RANDOM_MIN_N, RANDOM_MAX_N);
+    }
+
+    function readSettings() {
+      const slow = els.slowRookInput.checked;
+      return {
+        n: clampN(els.sizeInput.value),
+        randomSize: els.randomSizeInput.checked,
+        randomStart: els.randomStartInput.checked,
+        slowRook: slow,
+        countPaths: slow && els.countPathsInput.checked,
+        showMoves: els.showMovesInput.checked,
+        showSafe: els.showSafeInput.checked
+      };
+    }
+
+    function updateSettingsControls() {
+      const running = game.running;
+      const randomSize = els.randomSizeInput.checked;
+      const slow = els.slowRookInput.checked;
+      const controls = [
+        els.randomSizeInput,
+        els.randomStartInput,
+        els.slowRookInput,
+        els.showMovesInput,
+        els.showSafeInput
+      ];
+
+      els.sizeInput.disabled = running || randomSize;
+      controls.forEach(control => {
+        control.disabled = running;
+      });
+
+      if (!slow) {
+        els.countPathsInput.checked = false;
+      }
+      els.countPathsInput.disabled = running || !slow;
+      els.startStopBtn.textContent = running ? 'Stop' : 'Start';
+    }
+
+    function switchTab(tab) {
+      const gameActive = tab === 'game';
+      els.gameTabBtn.classList.toggle('active', gameActive);
+      els.settingsTabBtn.classList.toggle('active', !gameActive);
+      els.gameTabBtn.setAttribute('aria-selected', gameActive ? 'true' : 'false');
+      els.settingsTabBtn.setAttribute('aria-selected', gameActive ? 'false' : 'true');
+      els.gamePanel.classList.toggle('active', gameActive);
+      els.settingsPanel.classList.toggle('active', !gameActive);
+    }
+
+    function cloneState() {
+      return {
+        rook: game.rook ? { ...game.rook } : null,
+        placing: game.placing,
+        winner: game.winner,
+        currentPlayer: game.currentPlayer
+      };
+    }
+
+    function restoreState(snapshot) {
+      game.rook = snapshot.rook ? { ...snapshot.rook } : null;
+      game.placing = snapshot.placing;
+      game.winner = snapshot.winner;
+      game.currentPlayer = snapshot.currentPlayer;
+      clearInvalid();
+      render();
+    }
+
+    function chooseRandomStart(n, slowRook) {
+      const choices = [];
+      for (let x = 0; x < n; x += 1) {
+        choices.push({ x, y: n - 1 });
+      }
+      for (let y = 0; y < n - 1; y += 1) {
+        choices.push({ x: n - 1, y });
+      }
+
+      const filtered = slowRook ? choices : choices.filter(pos => {
+        const topLeft = pos.x === 0 && pos.y === n - 1;
+        const bottomRight = pos.x === n - 1 && pos.y === 0;
+        return !topLeft && !bottomRight;
+      });
+
+      const pool = filtered.length ? filtered : choices;
+      return { ...pool[randomInt(0, pool.length - 1)] };
+    }
+
+    function startGame() {
+      if (els.randomSizeInput.checked) {
+        setRandomSize();
+      }
+
+      els.sizeInput.value = clampN(els.sizeInput.value);
+      settings = readSettings();
+      game.running = true;
+      game.n = settings.n;
+      game.history = [];
+      game.invalidCell = null;
+      game.winner = false;
+      game.currentPlayer = 1;
+
+      if (settings.randomStart) {
+        game.rook = chooseRandomStart(game.n, settings.slowRook);
+        game.placing = false;
+      } else {
+        game.rook = null;
+        game.placing = true;
+      }
+
+      game.startState = cloneState();
+      updateSettingsControls();
+      switchTab('game');
+      render();
+    }
+
+    function stopGame() {
+      game.running = false;
+      game.winner = false;
+      game.invalidCell = null;
+      clearInvalid();
+      updateSettingsControls();
+      render();
+    }
+
+    function resetGame() {
+      if (!game.startState) return;
+      game.history = [];
+      restoreState(game.startState);
+    }
+
+    function undoMove() {
+      if (!game.history.length) return;
+      const snapshot = game.history.pop();
+      restoreState(snapshot);
+    }
+
+    function isSafeSpot(x, y) {
+      if (settings.slowRook) {
+        return (x + y) % 2 === 0;
+      }
+      return (x ^ y) === 0;
+    }
+
+    function isInActiveRegion(x, y) {
+      if (!game.rook) return true;
+      return x <= game.rook.x && y <= game.rook.y;
+    }
+
+    function isValidMove(x, y) {
+      if (!game.running || game.winner) return false;
+      if (game.placing || !game.rook) return true;
+      if (x < 0 || y < 0 || x >= game.n || y >= game.n) return false;
+      if (x === game.rook.x && y === game.rook.y) return false;
+      if (x > game.rook.x || y > game.rook.y) return false;
+
+      if (settings.slowRook) {
+        const left = x === game.rook.x - 1 && y === game.rook.y;
+        const down = x === game.rook.x && y === game.rook.y - 1;
+        return left || down;
+      }
+
+      const left = y === game.rook.y && x < game.rook.x;
+      const down = x === game.rook.x && y < game.rook.y;
+      return left || down;
+    }
+
+    function makeMove(x, y) {
+      game.history.push(cloneState());
+      game.rook = { x, y };
+      game.placing = false;
+
+      if (x === 0 && y === 0) {
+        game.winner = true;
+      } else {
+        game.currentPlayer = game.currentPlayer === 1 ? 2 : 1;
+      }
+      clearInvalid();
+      render();
+    }
+
+    function attemptMove(x, y) {
+      if (!game.running || game.winner) return;
+      if (!isValidMove(x, y)) {
+        showInvalid(x, y);
+        return;
+      }
+      makeMove(x, y);
+    }
+
+    function showInvalid(x, y) {
+      game.invalidCell = { x, y };
+      els.statusText.textContent = 'Invalid Move';
+      els.statusText.classList.remove('win');
+      renderBoard();
+
+      if (game.invalidTimer) {
+        window.clearTimeout(game.invalidTimer);
+      }
+      game.invalidTimer = window.setTimeout(() => {
+        game.invalidCell = null;
+        els.statusText.textContent = '';
+        renderBoard();
+      }, 950);
+    }
+
+    function clearInvalid() {
+      if (game.invalidTimer) {
+        window.clearTimeout(game.invalidTimer);
+        game.invalidTimer = null;
+      }
+      game.invalidCell = null;
+      els.statusText.textContent = '';
+      els.statusText.classList.remove('win');
+    }
+
+    function binomial(n, k) {
+      let kk = Math.min(k, n - k);
+      let result = 1n;
+      for (let i = 1; i <= kk; i += 1) {
+        result = result * BigInt(n - kk + i) / BigInt(i);
+      }
+      return result.toString();
+    }
+
+    function render() {
+      renderTopText();
+      renderStatus();
+      renderBoard();
+      renderPathText();
+      els.undoBtn.disabled = !game.running || game.history.length === 0;
+      els.resetBtn.disabled = !game.running || !game.startState;
+    }
+
+    function renderTopText() {
+      if (!game.running || game.winner) {
+        els.playerText.textContent = '';
+        return;
+      }
+      els.playerText.textContent = `Player ${game.currentPlayer}`;
+    }
+
+    function renderStatus() {
+      if (game.invalidCell) return;
+      if (game.winner) {
+        els.statusText.textContent = 'You Win!';
+        els.statusText.classList.add('win');
+      } else {
+        els.statusText.textContent = '';
+        els.statusText.classList.remove('win');
+      }
+    }
+
+    function renderPathText() {
+      if (settings.slowRook && settings.countPaths && game.rook && game.running) {
+        const total = binomial(game.rook.x + game.rook.y, game.rook.x);
+        els.pathText.textContent = `Paths: C(${game.rook.x + game.rook.y}, ${game.rook.x}) = ${total}`;
+      } else {
+        els.pathText.textContent = '';
+      }
+    }
+
+    function renderBoard() {
+      els.board.innerHTML = '';
+      els.board.style.setProperty('--n', game.n);
+      els.board.classList.toggle('stopped', !game.running || game.winner);
+
+      for (let y = game.n - 1; y >= 0; y -= 1) {
+        for (let x = 0; x < game.n; x += 1) {
+          const square = document.createElement('button');
+          square.type = 'button';
+          square.className = 'square';
+          square.setAttribute('aria-label', `Square ${x}, ${y}`);
+          square.dataset.x = x;
+          square.dataset.y = y;
+
+          const activeRegion = isInActiveRegion(x, y);
+          const possible = settings.showMoves && game.running && !game.winner && isValidMove(x, y);
+          const invalid = game.invalidCell && game.invalidCell.x === x && game.invalidCell.y === y;
+          const hasRook = game.rook && game.rook.x === x && game.rook.y === y;
+
+          square.classList.toggle('muted', game.rook && !activeRegion);
+          square.classList.toggle('possible', possible);
+          square.classList.toggle('invalid', invalid);
+          square.disabled = !game.running || game.winner;
+
+          if (settings.slowRook && settings.countPaths && game.running) {
+            const count = document.createElement('span');
+            count.className = 'count';
+            count.textContent = binomial(x + y, x);
+            square.appendChild(count);
+          }
+
+          if (settings.showSafe && game.running && activeRegion && isSafeSpot(x, y)) {
+            const dot = document.createElement('span');
+            dot.className = 'safe-dot';
+            dot.setAttribute('aria-hidden', 'true');
+            square.appendChild(dot);
+          }
+
+          if (hasRook) {
+            const rook = document.createElement('span');
+            rook.className = 'rook';
+            rook.textContent = '♜';
+            rook.setAttribute('aria-hidden', 'true');
+            square.appendChild(rook);
+          }
+
+          square.addEventListener('click', () => attemptMove(x, y));
+          els.board.appendChild(square);
+        }
+      }
+    }
+
+    els.gameTabBtn.addEventListener('click', () => switchTab('game'));
+    els.settingsTabBtn.addEventListener('click', () => switchTab('settings'));
+    els.undoBtn.addEventListener('click', undoMove);
+    els.resetBtn.addEventListener('click', resetGame);
+    els.startStopBtn.addEventListener('click', () => {
+      if (game.running) {
+        stopGame();
+      } else {
+        startGame();
+      }
+    });
+
+    els.randomSizeInput.addEventListener('change', () => {
+      if (els.randomSizeInput.checked) setRandomSize();
+      updateSettingsControls();
+    });
+
+    els.slowRookInput.addEventListener('change', updateSettingsControls);
+
+    els.sizeInput.addEventListener('change', () => {
+      els.sizeInput.value = clampN(els.sizeInput.value);
+      game.n = clampN(els.sizeInput.value);
+      render();
+    });
+
+    updateSettingsControls();
+    render();
+  </script>
+</body>
+</html>
